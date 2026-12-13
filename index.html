@@ -208,9 +208,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--c2);outline-off
   .exl li{padding:3px 0}
   .exl li span{color:var(--mute)}
   .cyset{margin-bottom:26px}
+  .tok{font:600 13px ui-monospace,Menlo,monospace;background:#f5f7fc;border-radius:12px;padding:10px 12px;word-break:break-all;margin-top:8px}
   .out{display:block;width:100%;margin-top:8px;height:48px;border-radius:16px;background:#fff;color:#d6284f;font-weight:700;box-shadow:var(--sh)}
   </style>
-  <section class="tab" id="t-cyc"><div id="cycles"></div><button class="out" id="logout">Esci</button></section>
+  <section class="tab" id="t-cyc"><div id="cycles"></div><div class="card" id="aw" style="margin-top:8px"></div><button class="out" id="logout">Esci</button></section>
  </div>
 
  <!-- TAB BAR -->
@@ -393,11 +394,14 @@ async function load(){
  if(error){sync('Offline · dati del telefono',true);return}
  const nw={};
  for(const r of data)nw[r.date]={date:r.date,cycle:r.cycle,scheda:r.scheda,ex:r.ex||[],recap:r.recap||{}};
- for(const k of dirty){if(W[k])nw[k]=W[k];else delete nw[k]}
- if(openKey&&W[openKey])nw[openKey]=W[openKey];
+ for(const k of dirty){if(W[k])nw[k]=mergeR(W[k],nw[k]);else delete nw[k]}
+ if(openKey&&W[openKey]){nw[openKey]=mergeR(W[openKey],nw[openKey]);refreshRecap(nw[openKey])}
  W=nw;cacheSave();renderAll();
  sync(dirty.size?'Salvo…':'Sincronizzato');flushAll();
 }
+
+function mergeR(loc,srv){if(!srv)return loc;const r={...(srv.recap||{})};for(const [a,v] of Object.entries(loc.recap||{}))if(v!==''&&v!=null)r[a]=v;loc.recap=r;return loc}
+function refreshRecap(w){document.querySelectorAll('#wo [data-r]').forEach(i=>{if(i!==document.activeElement)i.value=w.recap[i.dataset.r]||''})}
 
 // ===== HOME =====
 function weekKeys(mon){const a=ymd(mon),b=ymd(addD(mon,6));return Object.keys(W).filter(k=>k>=a&&k<=b).sort()}
@@ -517,7 +521,7 @@ function card(i){
 function recapCard(){
  const r=W[openKey].recap||{};
  const f=(id,l,ph,m)=>`<label><span>${l}</span><input data-r="${id}" inputmode="${m}" value="${esc(r[id]||'')}" placeholder="${ph}"></label>`;
- return `<div class="card" id="rcp"><div class="ttl"><h3>Recap da Apple Watch</h3></div><div class="rin">${f('durata','Durata (min)','es. 65','numeric')}${f('kcal','Kcal attive','es. 420','numeric')}${f('fc','FC media (bpm)','es. 128','numeric')}${f('sforzo','Sforzo (1-10)','es. 7','numeric')}</div><p class="vol" id="vol">Volume totale <b>${kfmt(volume(W[openKey]))} kg</b> · ${nDone(W[openKey])} serie</p></div>`;
+ return `<div class="card" id="rcp"><div class="ttl"><h3>Recap da Apple Watch</h3>${r.fonte==='salute'?'<span class="chip">da Salute</span>':''}</div><div class="rin">${f('durata','Durata (min)','es. 65','numeric')}${f('kcal','Kcal attive','es. 420','numeric')}${f('fc','FC media (bpm)','es. 128','numeric')}${f('sforzo','Sforzo (1-10)','es. 7','numeric')}</div><p class="vol" id="vol">Volume totale <b>${kfmt(volume(W[openKey]))} kg</b> · ${nDone(W[openKey])} serie</p></div>`;
 }
 function showWo(k){
  openKey=k;const w=W[k],s=sched(w.cycle,w.scheda),ds=s?defs(s):[];
@@ -564,13 +568,28 @@ $('mNext').addEventListener('click',()=>{month=new Date(month.getFullYear(),mont
 $('wPrev').addEventListener('click',()=>{week=addD(week,-7);renderWeek()});
 $('wNext').addEventListener('click',()=>{if(!$('wNext').disabled){week=addD(week,7);renderWeek()}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('cfOv').classList.contains('on'))$('cfOv').classList.remove('on');else if($('pickOv').classList.contains('on'))$('pickOv').classList.remove('on');else if(openKey)closeWo()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&uid&&!openKey)load()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&uid)load()});
+
+// ===== APPLE WATCH =====
+async function renderAW(){
+ const el=$('aw');if(!el||!sb)return;
+ const {data}=await sb.from('gym_tokens').select('token').maybeSingle();
+ const t=data&&data.token;
+ el.innerHTML=`<div class="ttl"><h3>Apple Watch · Salute</h3>${t?'<span class="chip">Attivo</span>':''}</div>`+(t?`<p class="empty">Codice da inserire nel Comando rapido:</p><p class="tok" id="tok">${esc(t)}</p><div class="acts"><button data-aw="copy">Copia codice</button><button data-aw="new">Nuovo codice</button></div>`:`<p class="empty">Genera il codice per il Comando rapido che legge durata, kcal e battito da Salute.</p><div class="acts"><button data-aw="new">Genera codice</button></div>`);
+}
+async function newToken(){
+ const t=(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random()).replace(/[^a-z0-9]/gi,'');
+ const {error}=await sb.from('gym_tokens').upsert({user_id:uid,token:t},{onConflict:'user_id'});
+ if(error){const p=$('aw').querySelector('.empty');if(p)p.textContent='Non riesco a creare il codice, riprova.';return}
+ renderAW();
+}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-aw]');if(!a)return;if(a.dataset.aw==='new')newToken();else if(navigator.clipboard)navigator.clipboard.writeText($('tok').textContent).then(()=>{a.textContent='Copiato ✓'}).catch(()=>{})});
 
 // ===== AVVIO E LOGIN =====
 async function enter(session){
  uid=session.user.id;cacheLoad();
  $('login').classList.add('hidden');$('app').classList.remove('hidden');
- renderAll();load();
+ renderAll();load();renderAW();
 }
 $('loginForm').addEventListener('submit',async e=>{
  e.preventDefault();$('loginErr').textContent='';$('loginBtn').textContent='Accesso…';
