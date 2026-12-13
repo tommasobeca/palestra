@@ -1,0 +1,2 @@
+# palestra
+App scheda palestra
