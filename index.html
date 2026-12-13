@@ -575,7 +575,7 @@ async function renderAW(){
  const el=$('aw');if(!el||!sb)return;
  const {data}=await sb.from('gym_tokens').select('token').maybeSingle();
  const t=data&&data.token;
- el.innerHTML=`<div class="ttl"><h3>Apple Watch · Salute</h3>${t?'<span class="chip">Attivo</span>':''}</div>`+(t?`<p class="empty">Codice da inserire nel Comando rapido:</p><p class="tok" id="tok">${esc(t)}</p><div class="acts"><button data-aw="copy">Copia codice</button><button data-aw="new">Nuovo codice</button></div>`:`<p class="empty">Genera il codice per il Comando rapido che legge durata, kcal e battito da Salute.</p><div class="acts"><button data-aw="new">Genera codice</button></div>`);
+ el.innerHTML=`<div class="ttl"><h3>Apple Watch · Salute</h3>${t?'<span class="chip">Attivo</span>':''}</div>`+(t?`<p class="empty">Codice da inserire nel Comando rapido:</p><p class="tok" id="tok">${esc(t)}</p><div class="acts"><button data-aw="copy">Copia codice</button><button data-aw="u1">Copia indirizzo 1</button><button data-aw="u2">Copia indirizzo 2</button><button data-aw="new">Nuovo codice</button></div>`:`<p class="empty">Genera il codice per il Comando rapido che legge durata, kcal e battito da Salute.</p><div class="acts"><button data-aw="new">Genera codice</button></div>`);
 }
 async function newToken(){
  const t=(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random()).replace(/[^a-z0-9]/gi,'');
@@ -583,7 +583,8 @@ async function newToken(){
  if(error){const p=$('aw').querySelector('.empty');if(p)p.textContent='Non riesco a creare il codice, riprova.';return}
  renderAW();
 }
-document.addEventListener('click',e=>{const a=e.target.closest('[data-aw]');if(!a)return;if(a.dataset.aw==='new')newToken();else if(navigator.clipboard)navigator.clipboard.writeText($('tok').textContent).then(()=>{a.textContent='Copiato ✓'}).catch(()=>{})});
+const rpcUrl=f=>SB_URL+'/rest/v1/rpc/'+f+'?apikey='+SB_KEY;
+document.addEventListener('click',e=>{const a=e.target.closest('[data-aw]');if(!a)return;if(a.dataset.aw==='new'){newToken();return}const txt=a.dataset.aw==='u1'?rpcUrl('gym_session_minutes'):a.dataset.aw==='u2'?rpcUrl('gym_save_health'):$('tok').textContent;if(navigator.clipboard)navigator.clipboard.writeText(txt).then(()=>{a.textContent='Copiato ✓'}).catch(()=>{})});
 
 // ===== AVVIO E LOGIN =====
 async function enter(session){
